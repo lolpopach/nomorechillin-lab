@@ -1,0 +1,47 @@
+# Runs someone else's public repo in a throwaway GitHub runner, so nothing runs on the owner's Mac.
+# Used by NOMORECHILLIN before it says "I tried X". No secrets here; the token is read-only.
+name: try
+on:
+  workflow_dispatch:
+    inputs:
+      repo: {description: "owner/name of the public repo to try", required: true}
+      ref: {description: "branch, tag or commit (empty = default)", required: false, default: ""}
+      commands: {description: "shell commands, run inside the checked-out repo", required: true}
+      runner: {description: "ubuntu-latest or macos-latest", required: false, default: "ubuntu-latest"}
+permissions:
+  contents: read
+jobs:
+  try:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.repo }}
+          ref: ${{ inputs.ref }}
+          path: target
+          persist-credentials: false
+      - name: run
+        working-directory: target
+        env:
+          CMDS: ${{ inputs.commands }}
+        run: |
+          set +e
+          { echo "\$ $CMDS"; echo; bash -c "$CMDS"; echo; echo "exit code: $?"; } > "$GITHUB_WORKSPACE/out.txt" 2>&1
+          git rev-parse HEAD > "$GITHUB_WORKSPACE/commit.txt"
+          cat "$GITHUB_WORKSPACE/out.txt"
+      - uses: actions/upload-artifact@v4
+        with: {name: output, path: "out.txt\ncommit.txt"}
+  shot:
+    needs: try
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: output}
+      - name: render
+        run: |
+          go install github.com/charmbracelet/freeze@latest
+          tail -n 60 out.txt | cut -c1-110 > shown.txt
+          "$(go env GOPATH)/bin/freeze" --execute "cat shown.txt" --window --padding 20 --theme dracula -o shot.png
+      - uses: actions/upload-artifact@v4
+        with: {name: shot, path: shot.png}
