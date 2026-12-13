@@ -42,6 +42,6 @@ jobs:
         run: |
           go install github.com/charmbracelet/freeze@latest
           tail -n 60 out.txt | cut -c1-110 > shown.txt
-          "$(go env GOPATH)/bin/freeze" shown.txt --language text --window --padding 20 --theme dracula -o shot.png
+          "$(go env GOPATH)/bin/freeze" --language text --window --padding 20 --theme dracula -o shot.png < shown.txt
       - uses: actions/upload-artifact@v4
         with: {name: shot, path: shot.png}
